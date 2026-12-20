@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Анализ закупок магнитов</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+  <nav>
+    <h1>Анализ закупок магнитов</h1>
+    <button class="menu-item active" data-tab="analysis">Анализ закупки</button>
+    <button class="menu-item" data-tab="counter">Потребность контрагентов</button>
+  </nav>
+  <main>
+
+    <section id="tab-analysis" class="tab-section">
+      <div class="card">
+        <h2>Анализ закупки</h2>
+        <p class="hint">Выберите стартовый месяц — период = месяц + 2 следующих. Скопируйте из 1С/Excel каждый столбец отдельно и вставьте в поле. Если номенклатура ИП совпадает с МС — поле «Номенклатура ИП» можно оставить пустым.</p>
+        <label for="quarter">Стартовый месяц (период = месяц + 2 следующих)</label>
+        <select id="quarter"></select>
+        <div id="periodInfo" class="period-info"></div>
+
+        <div class="columns-grid-6">
+          <div class="col-box">
+            <label>Номенклатура МС</label>
+            <textarea id="colNamesMs" placeholder="Одна строка — одна номенклатура"></textarea>
+          </div>
+          <div class="col-box">
+            <label>Номенклатура ИП (если отличается)</label>
+            <textarea id="colNamesIp" placeholder="Можно оставить пустым"></textarea>
+          </div>
+          <div class="col-box">
+            <label>Расход в МС</label>
+            <textarea id="colRms" placeholder="Числа"></textarea>
+          </div>
+          <div class="col-box">
+            <label>Расход в ИП</label>
+            <textarea id="colRip" placeholder="Числа"></textarea>
+          </div>
+          <div class="col-box">
+            <label>Факт остатков в МС</label>
+            <textarea id="colSms" placeholder="Числа"></textarea>
+          </div>
+          <div class="col-box">
+            <label>Факт остатков в ИП</label>
+            <textarea id="colSip" placeholder="Числа"></textarea>
+          </div>
+        </div>
+
+        <button id="btnParse" class="btn btn-primary">Сформировать</button>
+        <div id="analysisMsg" class="msg"></div>
+      </div>
+
+      <div class="card" id="analysisResult" hidden>
+        <h2>Результат анализа</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Номенклатура МС</th>
+                <th>Номенклатура ИП</th>
+                <th class="num">Расход<br>в МС</th>
+                <th class="num">Расход<br>в ИП</th>
+                <th class="num">Факт остатков<br>в МС</th>
+                <th class="num">Факт остатков<br>в ИП</th>
+                <th class="num">Заказано<br>по факту</th>
+                <th>Итог</th>
+              </tr>
+            </thead>
+            <tbody id="analysisBody"></tbody>
+          </table>
+        </div>
+        <p class="hint" style="margin-top:10px">Правила: остаток меньше 1000 шт — «Заказать»; остаток от 1000 до 5000 и расход за период больше 3000 — «Планировать закупку»; иначе — «Не требуется».</p>
+      </div>
+
+      <div class="card" id="orderCard" hidden>
+        <h2>Итоговый список к заказу</h2>
+        <div id="orderList"></div>
+      </div>
+    </section>
+
+    <section id="tab-counter" class="tab-section" hidden>
+      <div class="card">
+        <h2>Потребность контрагентов</h2>
+        <p class="hint">Внесите контрагентов за период (3 месяца). Вставьте таблицу заказов контрагента (как из 1С) в поле «Заказы» и укажите общую потребность.</p>
+        <div id="counterBlocks"></div>
+        <button id="addCounter" class="btn btn-primary">Добавить контрагента</button>
+        <button id="btnAddAll" class="btn btn-primary">Добавить все</button>
+        <button id="btnCalc" class="btn btn-primary">Рассчитать</button>
+        <button id="btnReset" class="btn" style="background:#fee2e2;color:#b91c1c">Сбросить базу</button>
+        <div id="counterMsg" class="msg"></div>
+      </div>
+
+      <div class="card" id="counterResultCard" hidden>
+        <h2>Потребность по номенклатуре</h2>
+        <div id="counterResult"></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

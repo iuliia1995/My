@@ -1,0 +1,20 @@
+﻿# Python / venv
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Данные приложения (локальные)
+magnet_app_data.json
+magnet_app_data.json.broken
+
+# IDE / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
