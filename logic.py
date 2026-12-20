@@ -128,45 +128,42 @@ def analyze(rows: list[dict]) -> list[dict]:
 def parse_counterparty_orders(text: str) -> list[dict]:
     """
     Разбирает вставленную таблицу заказов контрагента.
-    Ожидаемый формат (как на скриншоте):
-      Контрагент | кол-во
-      Заказ № ... тест | Общее кол-во 50
-        номенклатура в заказе | 30
-        номенклатура в заказе | 20
-      Заказ № ... тест 2 | Общее кол-во 60
-        номенклатура в заказе | 60
-
+    Заголовок заказа: «Заказ № 2200 от 12.12.2026» (дата может быть).
+    Строки номенклатуры: «название | количество».
     Возвращает список заказов:
-      [{"order": "Заказ № ... тест", "total": 50,
-        "items": [{"name": "номенклатура в заказе", "qty": 30}, ...]}, ...]
+      [{"order": "Заказ № 2200", "date": "12.12.2026",
+        "items": [{"name": "номенклатура", "qty": 15000}, ...]}, ...]
     """
     lines = [l.rstrip() for l in text.replace("\r", "").split("\n")]
     orders: list[dict] = []
     current: dict | None = None
 
-    order_re = re.compile(r"^\s*Заказ\s*№", re.IGNORECASE)
-    total_re = re.compile(r"Общее\s+кол-?во\s*[:=]?\s*(\d+)", re.IGNORECASE)
+    order_re = re.compile(
+        r"^\s*Заказ\s*№\s*([^\s]+)(?:\s+от\s+(\d{2}\.\d{2}\.\d{4}))?",
+        re.IGNORECASE,
+    )
     num_re = re.compile(r"(\d[\d\s\u00a0]*)$")
 
     for raw in lines:
         line = raw.strip()
         if not line:
             continue
-        # пропускаем строку-шапку
         if line.lower().startswith("контрагент") or line.lower().startswith("кол-во"):
             continue
 
-        if order_re.match(line):
-            current = {"order": line, "total": 0, "items": []}
+        m_order = order_re.match(line)
+        if m_order:
+            current = {
+                "order": f"Заказ № {m_order.group(1)}",
+                "date": m_order.group(2) or "",
+                "items": [],
+            }
             orders.append(current)
-            m = total_re.search(line)
-            if m:
-                current["total"] = int(m.group(1).replace(" ", ""))
             continue
 
         if current is not None:
             m = num_re.search(line)
-            qty = int(m.group(1).replace(" ", "")) if m else 0
+            qty = int(re.sub(r"\s+", "", m.group(1))) if m else 0
             name = line[:m.start()].strip() if m else line
             if name:
                 current["items"].append({"name": name, "qty": qty})
@@ -177,11 +174,14 @@ def parse_counterparty_orders(text: str) -> list[dict]:
 
 def aggregate_counterparties(blocks: list[dict]) -> tuple[list[dict], list[str]]:
     """
-    blocks: [{"name": str, "orders_text": str, "need": str|number}, ...]
-    Возвращает (items, errors). items — список {name, need} (агрегировано по номенклатуре).
+    blocks: [{"name": str, "orders_text": str}, ...]
+    Возвращает (rows, errors).
+    rows — список {counterparty, nomenclature, qty}, отсортированный:
+      1) по популярности номенклатуры (число контрагентов + суммарное кол-во),
+      2) по кол-ву у контрагента (убывание).
     """
     errors: list[str] = []
-    agg: dict[str, dict] = {}
+    per_counter: dict[str, dict[str, dict]] = {}
 
     if not blocks:
         errors.append("Добавьте хотя бы одного контрагента.")
@@ -189,7 +189,6 @@ def aggregate_counterparties(blocks: list[dict]) -> tuple[list[dict], list[str]]
 
     for bi, b in enumerate(blocks, start=1):
         cname = str(b.get("name", "")).strip()
-        need_raw = b.get("need", "")
         orders_text = str(b.get("orders_text", "") or "")
         who = f"«{cname}»" if cname else f"Блок №{bi}"
 
@@ -197,64 +196,57 @@ def aggregate_counterparties(blocks: list[dict]) -> tuple[list[dict], list[str]]
             errors.append(f"Блок №{bi}: не указано название контрагента.")
 
         orders = parse_counterparty_orders(orders_text) if orders_text.strip() else []
-        noms = []
-        for o in orders:
-            for it in o["items"]:
-                noms.append(it["name"])
-
-        need = parse_number(need_raw)
-        if str(need_raw).strip() == "" and orders:
-            # если «потребность» не введена — берём сумму по заказам
-            need = sum(it["qty"] for o in orders for it in o["items"])
-        elif need != need:
-            errors.append(f"{who}: потребность должна быть заполнена числом.")
-
-        if not noms:
+        if not orders:
             errors.append(f"{who}: не указана ни одна номенклатура в заказах.")
-
-        if not cname or need != need or not noms:
             continue
 
-        for n in noms:
-            key = norm(n)
-            if key not in agg:
-                agg[key] = {"name": n, "need": 0.0}
-            agg[key]["need"] += need
+        if not cname:
+            continue
 
-    items = sorted(agg.values(), key=lambda x: x["name"].lower())
-    return items, errors
+        bucket = per_counter.setdefault(cname, {})
+        for o in orders:
+            for it in o["items"]:
+                key = norm(it["name"])
+                if key not in bucket:
+                    bucket[key] = {"name": it["name"], "qty": 0.0}
+                bucket[key]["qty"] += it["qty"]
+
+    nom_pop: dict[str, dict] = {}
+    for cname, bucket in per_counter.items():
+        for key, v in bucket.items():
+            p = nom_pop.setdefault(
+                key, {"name": v["name"], "counterparties": 0, "total": 0.0}
+            )
+            p["counterparties"] += 1
+            p["total"] += v["qty"]
+
+    rows = []
+    for cname, bucket in per_counter.items():
+        for key, v in bucket.items():
+            p = nom_pop[key]
+            rows.append({
+                "counterparty": cname,
+                "nomenclature": v["name"],
+                "qty": v["qty"],
+                "nom_counterparties": p["counterparties"],
+                "nom_total": p["total"],
+            })
+
+    rows.sort(key=lambda r: (
+        -r["nom_counterparties"],
+        -r["nom_total"],
+        -r["qty"],
+        r["counterparty"].lower(),
+        r["nomenclature"].lower(),
+    ))
+    return rows, errors
 
 
 def calc_counter(blocks: list[dict], analysis_rows: list[dict]) -> dict:
-    items, errors = aggregate_counterparties(blocks)
+    rows, errors = aggregate_counterparties(blocks)
     warnings: list[str] = []
-
     if not analysis_rows:
         warnings.append(
-            "Данные анализа закупки не сформированы — факт остатки приняты за 0."
+            "Данные анализа закупки не сформированы — расчёт по заказам контрагентов выполнен без учёта остатков."
         )
-
-    stock_map = {norm(r["name"]): r["sMS"] + r["sIP"] for r in analysis_rows}
-    unknown: list[str] = []
-
-    result_items = []
-    for v in items:
-        key = norm(v["name"])
-        has = key in stock_map
-        stock = stock_map.get(key, 0.0)
-        if not has:
-            unknown.append(v["name"])
-        result_items.append({
-            "name": v["name"],
-            "stock": stock,
-            "has_stock": has,
-            "need": v["need"],
-            "rec": max(0.0, v["need"] - stock),
-        })
-
-    if unknown:
-        warnings.append(
-            "Нет в анализе закупки (остаток принят за 0): "
-            + ", ".join(unknown) + "."
-        )
-    return {"items": result_items, "warnings": warnings, "errors": errors}
+    return {"items": rows, "warnings": warnings, "errors": errors}

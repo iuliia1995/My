@@ -131,12 +131,6 @@ function renderOrderList() {
 
 /* ---------- Потребность контрагентов ---------- */
 
-function updateRowButtons(block) {
-  var rows = block.querySelectorAll('.order-row');
-  var show = rows.length > 1;
-  rows.forEach(function (r) { r.querySelector('.del-order').style.display = show ? '' : 'none'; });
-}
-
 function addCounterBlock(data) {
   var wrap = $('#counterBlocks');
   var div = document.createElement('div');
@@ -146,13 +140,10 @@ function addCounterBlock(data) {
     '<button type="button" class="small-btn del-counter">Удалить контрагента</button></div>' +
     '<input type="text" class="cname" placeholder="Название контрагента">' +
     '<label>Заказы (вставьте таблицу из 1С)</label>' +
-    '<textarea class="orders-text" placeholder="Заказ № ... | Общее кол-во 50&#10;номенклатура 30&#10;номенклатура 20"></textarea>' +
-    '<label>Потребность (кол-во), шт — общая за период</label>' +
-    '<input type="text" class="cneed" style="max-width:260px" placeholder="Например, 1500">';
+    '<textarea class="orders-text" placeholder="Заказ № 2200 от 12.12.2026&#10;номенклатура 15000&#10;номенклатура 10"></textarea>';
   if (data) {
     div.querySelector('.cname').value = data.name || '';
     div.querySelector('.orders-text').value = data.orders_text || '';
-    div.querySelector('.cneed').value = (data.need !== undefined && data.need !== null) ? data.need : '';
   }
   div.querySelector('.del-counter').addEventListener('click', function () {
     div.remove();
@@ -166,7 +157,6 @@ function collectCounterBlocks() {
     return {
       name: b.querySelector('.cname').value.trim(),
       orders_text: b.querySelector('.orders-text').value,
-      need: b.querySelector('.cneed').value,
     };
   });
 }
@@ -182,14 +172,19 @@ async function calcCounter() {
     showMsg(msg, res.errors.map(esc).join('<br>'), false);
     return;
   }
-  var html = '<div class="table-wrap"><table><thead><tr><th>Номенклатура</th><th class="num">Факт остаток, шт</th><th class="num">Потребность контрагентов, шт</th><th class="num">Рекомендуется к заказу, шт</th></tr></thead><tbody>';
+  var html = '<div class="table-wrap"><table><thead><tr>' +
+    '<th>Контрагент</th>' +
+    '<th>Номенклатура</th>' +
+    '<th class="num">Кол-во (всего за квартал)</th>' +
+    '</tr></thead><tbody>';
   res.items.forEach(function (v) {
-    html += '<tr><td>' + esc(v.name) + '</td>' +
-            '<td class="num">' + (v.has_stock ? fmt(v.stock) : 'нет в анализе (0)') + '</td>' +
-            '<td class="num">' + fmt(v.need) + '</td>' +
-            '<td class="num">' + fmt(v.rec) + '</td></tr>';
+    html += '<tr>' +
+      '<td>' + esc(v.counterparty) + '</td>' +
+      '<td>' + esc(v.nomenclature) + '</td>' +
+      '<td class="num">' + fmt(v.qty) + '</td>' +
+      '</tr>';
   });
-  html += '</tbody></table></div><p class="hint" style="margin:10px 0 0">Рекомендуемое кол-во = max(0; Потребность контрагентов − Факт остаток).</p>';
+  html += '</tbody></table></div>';
   if (res.warnings && res.warnings.length) showMsg(msg, res.warnings.map(esc).join('<br>'), false); else hideMsg(msg);
   $('#counterResultCard').hidden = false;
   $('#counterResult').innerHTML = html;
